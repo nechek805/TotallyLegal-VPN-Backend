@@ -21,12 +21,12 @@ services:
     environment:
       DATABASE_URL: postgresql+asyncpg://vpn:vpn@db:5432/vpndb
     ports:
-      - "8000:8000"
+      - "${API_PORT:-8000}:${API_PORT:-8000}"
     depends_on:
       db:
         condition: service_healthy
     command: >
-      sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+      sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port ${API_PORT:-8000}"
 
 volumes:
   totally_legal_vpn_db:
