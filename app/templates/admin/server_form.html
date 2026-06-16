@@ -1,37 +1,41 @@
 {% extends "base.html" %}
-{% block title %} — {% if server %}Edit Server{% else %}New Server{% endif %}{% endblock %}
+{% block title %} — {% if values.id %}Edit Server{% else %}New Server{% endif %}{% endblock %}
 {% block content %}
 <div class="top-bar">
-  <h1>{% if server %}Edit: {{ server.name }}{% else %}New Server{% endif %}</h1>
+  <h1>{% if values.id %}Edit: {{ values.name }}{% else %}New Server{% endif %}</h1>
   <a href="/admin/servers" class="btn btn-primary btn-sm">← Back</a>
 </div>
 
 {% if error %}<div class="error">{{ error }}</div>{% endif %}
 
 <div class="card">
-  <form method="post" action="{{ '/admin/servers/' ~ server.id ~ '/edit' if server else '/admin/servers/new' }}">
+  <form method="post" action="{{ form_action }}">
     <label>Name</label>
-    <input type="text" name="name" value="{{ server.name if server else '' }}" required>
+    <input type="text" name="name" value="{{ values.name }}" required>
 
     <label>Location</label>
-    <input type="text" name="location" value="{{ server.location if server else '' }}" required placeholder="e.g. Frankfurt">
+    <input type="text" name="location" value="{{ values.location }}" required placeholder="e.g. Frankfurt">
 
     <label>Country Code (2 letters)</label>
-    <input type="text" name="country_code" value="{{ server.country_code if server else '' }}" required maxlength="2" placeholder="DE">
+    <input type="text" name="country_code" value="{{ values.country_code }}" required maxlength="2" placeholder="DE">
 
     <label>Priority (lower = higher priority)</label>
-    <input type="number" name="priority" value="{{ server.priority if server else 10 }}" min="1">
+    <input type="number" name="priority" value="{{ values.priority }}" min="1">
 
     <div class="checkbox-row">
-      <input type="checkbox" id="is_active" name="is_active" value="on" {% if not server or server.is_active %}checked{% endif %}>
+      <input type="checkbox" id="is_active" name="is_active" value="on" {% if values.is_active %}checked{% endif %}>
       <label for="is_active" style="margin:0">Active</label>
     </div>
 
-    <label>sing-box config JSON</label>
-    <textarea name="config_json">{{ server.config_json if server else '{}' }}</textarea>
+    <label>Connection URL</label>
+    <input type="text" name="server_url" value="{{ values.server_url }}" placeholder="vless://uuid@host:port?...#name" autocomplete="off">
+    <p class="hint">Paste a vless:// / vmess:// / trojan:// / ss:// link — it's converted to sing-box config automatically. Leave blank to edit the JSON below by hand.</p>
+
+    <label>sing-box config JSON (advanced, used only if Connection URL is blank)</label>
+    <textarea name="config_json">{{ values.config_json }}</textarea>
 
     <div class="form-actions">
-      <button type="submit" class="btn btn-primary">{% if server %}Save changes{% else %}Create server{% endif %}</button>
+      <button type="submit" class="btn btn-primary">{% if values.id %}Save changes{% else %}Create server{% endif %}</button>
     </div>
   </form>
 </div>

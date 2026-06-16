@@ -13,6 +13,7 @@ from app.db.base import get_db
 from app.models.user import User
 from app.models.user_permission import UserPermission
 from app.models.vpn_server import VpnServer
+from app.services.proxy_url import ProxyUrlError, parse_proxy_url
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 templates = Jinja2Templates(directory="app/templates/admin")
@@ -126,31 +127,65 @@ async def servers_list(
     return templates.TemplateResponse("servers_list.html", {"request": request, "servers": servers, "session": session})
 
 
+def _resolve_config_json(server_url: str, config_json: str) -> str:
+    """Prefer a pasted vless/vmess/trojan/ss connection URL; fall back to hand-written JSON.
+
+    Raises ProxyUrlError or json.JSONDecodeError on bad input.
+    """
+    if server_url.strip():
+        return json.dumps(parse_proxy_url(server_url))
+    json.loads(config_json)  # validate
+    return config_json
+
+
 @router.get("/servers/new", response_class=HTMLResponse)
 async def server_new(
     request: Request,
     session: dict = Depends(require_admin_session),
 ):
-    return templates.TemplateResponse("server_form.html", {"request": request, "server": None, "session": session, "error": None})
+    values = {
+        "id": None, "name": "", "location": "", "country_code": "",
+        "priority": 10, "is_active": True, "config_json": "{}", "server_url": "",
+    }
+    return templates.TemplateResponse("server_form.html", {
+        "request": request, "values": values, "form_action": "/admin/servers/new",
+        "session": session, "error": None,
+    })
 
 
 @router.post("/servers/new")
 async def server_create(
+    request: Request,
     name: str = Form(...),
     location: str = Form(...),
     country_code: str = Form(...),
     priority: int = Form(10),
     is_active: str = Form(default="off"),
+    server_url: str = Form(default=""),
     config_json: str = Form(default="{}"),
     session: dict = Depends(require_admin_session),
     db: AsyncSession = Depends(get_db),
 ):
+    values = {
+        "id": None, "name": name, "location": location, "country_code": country_code,
+        "priority": priority, "is_active": is_active == "on",
+        "config_json": config_json, "server_url": server_url,
+    }
     try:
-        json.loads(config_json)
+        resolved_json = _resolve_config_json(server_url, config_json)
+    except ProxyUrlError as exc:
+        return templates.TemplateResponse("server_form.html", {
+            "request": request, "values": values, "form_action": "/admin/servers/new",
+            "session": session, "error": f"Could not parse connection URL: {exc}",
+        }, status_code=400)
     except json.JSONDecodeError:
-        return HTMLResponse("Invalid JSON config", status_code=400)
+        return templates.TemplateResponse("server_form.html", {
+            "request": request, "values": values, "form_action": "/admin/servers/new",
+            "session": session, "error": "Invalid JSON config",
+        }, status_code=400)
+
     s = VpnServer(name=name, location=location, country_code=country_code[:2].upper(),
-                  priority=priority, is_active=is_active == "on", config_json=config_json)
+                  priority=priority, is_active=is_active == "on", config_json=resolved_json)
     db.add(s)
     await db.commit()
     return RedirectResponse("/admin/servers", status_code=status.HTTP_303_SEE_OTHER)
@@ -167,17 +202,27 @@ async def server_edit(
     server = result.scalar_one_or_none()
     if not server:
         return HTMLResponse("Server not found", status_code=404)
-    return templates.TemplateResponse("server_form.html", {"request": request, "server": server, "session": session, "error": None})
+    values = {
+        "id": server.id, "name": server.name, "location": server.location,
+        "country_code": server.country_code, "priority": server.priority,
+        "is_active": server.is_active, "config_json": server.config_json, "server_url": "",
+    }
+    return templates.TemplateResponse("server_form.html", {
+        "request": request, "values": values, "form_action": f"/admin/servers/{server.id}/edit",
+        "session": session, "error": None,
+    })
 
 
 @router.post("/servers/{server_id}/edit")
 async def server_update(
     server_id: int,
+    request: Request,
     name: str = Form(...),
     location: str = Form(...),
     country_code: str = Form(...),
     priority: int = Form(10),
     is_active: str = Form(default="off"),
+    server_url: str = Form(default=""),
     config_json: str = Form(default="{}"),
     session: dict = Depends(require_admin_session),
     db: AsyncSession = Depends(get_db),
@@ -186,16 +231,31 @@ async def server_update(
     server = result.scalar_one_or_none()
     if not server:
         return HTMLResponse("Server not found", status_code=404)
+
+    values = {
+        "id": server_id, "name": name, "location": location, "country_code": country_code,
+        "priority": priority, "is_active": is_active == "on",
+        "config_json": config_json, "server_url": server_url,
+    }
     try:
-        json.loads(config_json)
+        resolved_json = _resolve_config_json(server_url, config_json)
+    except ProxyUrlError as exc:
+        return templates.TemplateResponse("server_form.html", {
+            "request": request, "values": values, "form_action": f"/admin/servers/{server_id}/edit",
+            "session": session, "error": f"Could not parse connection URL: {exc}",
+        }, status_code=400)
     except json.JSONDecodeError:
-        return HTMLResponse("Invalid JSON config", status_code=400)
+        return templates.TemplateResponse("server_form.html", {
+            "request": request, "values": values, "form_action": f"/admin/servers/{server_id}/edit",
+            "session": session, "error": "Invalid JSON config",
+        }, status_code=400)
+
     server.name = name
     server.location = location
     server.country_code = country_code[:2].upper()
     server.priority = priority
     server.is_active = is_active == "on"
-    server.config_json = config_json
+    server.config_json = resolved_json
     server.updated_at = datetime.now(timezone.utc)
     await db.commit()
     return RedirectResponse("/admin/servers", status_code=status.HTTP_303_SEE_OTHER)
