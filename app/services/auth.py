@@ -55,7 +55,13 @@ async def verify_code(
         .order_by(LoginCode.created_at.desc())
     )
     lc = result.scalar_one_or_none()
-    if not lc or lc.expires_at < _now():
+    if lc is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired code")
+    expires_at = lc.expires_at
+    if expires_at.tzinfo is None:
+        # SQLite stores naive datetimes — assume UTC for comparison.
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if expires_at < _now():
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired code")
 
     lc.used_at = _now()
@@ -89,7 +95,7 @@ async def verify_code(
     return access_token, refresh_token, user
 
 
-async def refresh_tokens(db: AsyncSession, refresh_token: str) -> tuple[str, str]:
+async def refresh_tokens(db: AsyncSession, refresh_token: str) -> tuple[str, str, User]:
     try:
         payload = decode_token(refresh_token)
         if payload.get("type") != "refresh":
@@ -98,9 +104,11 @@ async def refresh_tokens(db: AsyncSession, refresh_token: str) -> tuple[str, str
     except (JWTError, ValueError, KeyError):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid refresh token")
 
-    result = await db.execute(select(User).where(User.id == user_id))
+    result = await db.execute(
+        select(User).options(selectinload(User.permission)).where(User.id == user_id)
+    )
     user = result.scalar_one_or_none()
     if not user or not user.is_active:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found or disabled")
 
-    return create_access_token(str(user_id)), create_refresh_token(str(user_id))
+    return create_access_token(str(user_id)), create_refresh_token(str(user_id)), user

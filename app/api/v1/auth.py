@@ -28,8 +28,13 @@ async def verify_code(body: VerifyCodeIn, db: AsyncSession = Depends(get_db)):
 
 @router.post("/refresh", response_model=TokenOut)
 async def refresh(body: RefreshIn, db: AsyncSession = Depends(get_db)):
-    access, refresh = await auth_svc.refresh_tokens(db, body.refresh_token)
-    return {"access_token": access, "refresh_token": refresh}
+    access, refresh, user = await auth_svc.refresh_tokens(db, body.refresh_token)
+    can_use = user.permission.can_use_vpn if user.permission else False
+    return TokenOut(
+        access_token=access,
+        refresh_token=refresh,
+        user=UserOut(id=user.id, email=user.email, plan=user.plan, can_use_vpn=can_use),
+    )
 
 
 @router.post("/logout", status_code=204)
