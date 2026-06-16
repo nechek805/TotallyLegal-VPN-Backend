@@ -259,3 +259,18 @@ async def server_update(
     server.updated_at = datetime.now(timezone.utc)
     await db.commit()
     return RedirectResponse("/admin/servers", status_code=status.HTTP_303_SEE_OTHER)
+
+
+@router.post("/servers/{server_id}/delete")
+async def server_delete(
+    server_id: int,
+    session: dict = Depends(require_admin_session),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(select(VpnServer).where(VpnServer.id == server_id))
+    server = result.scalar_one_or_none()
+    if not server:
+        return HTMLResponse("Server not found", status_code=404)
+    await db.delete(server)
+    await db.commit()
+    return RedirectResponse("/admin/servers", status_code=status.HTTP_303_SEE_OTHER)
