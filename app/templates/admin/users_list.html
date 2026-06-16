@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %} — Users{% endblock %}
+{% block content %}
+<div class="top-bar">
+  <h1>Users</h1>
+</div>
+<table>
+  <thead>
+    <tr>
+      <th>ID</th><th>Email</th><th>Plan</th><th>Active</th><th>VPN Access</th><th>Admin</th><th>Last Login</th><th></th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for u in users %}
+    <tr>
+      <td>{{ u.id }}</td>
+      <td>{{ u.email }}</td>
+      <td><span class="badge badge-gray">{{ u.plan }}</span></td>
+      <td>{% if u.is_active %}<span class="badge badge-green">Yes</span>{% else %}<span class="badge badge-red">No</span>{% endif %}</td>
+      <td>{% if u.permission and u.permission.can_use_vpn %}<span class="badge badge-green">Yes</span>{% else %}<span class="badge badge-red">No</span>{% endif %}</td>
+      <td>{% if u.is_admin %}<span class="badge badge-green">Yes</span>{% else %}—{% endif %}</td>
+      <td>{{ u.last_login_at.strftime('%Y-%m-%d %H:%M') if u.last_login_at else '—' }}</td>
+      <td><a href="/admin/users/{{ u.id }}" class="btn btn-primary btn-sm">Details</a></td>
+    </tr>
+    {% else %}
+    <tr><td colspan="8" style="text-align:center;color:#999">No users yet.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

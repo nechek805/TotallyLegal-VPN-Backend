@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %} — Servers{% endblock %}
+{% block content %}
+<div class="top-bar">
+  <h1>VPN Servers</h1>
+  <a href="/admin/servers/new" class="btn btn-primary">+ New Server</a>
+</div>
+<table>
+  <thead>
+    <tr><th>ID</th><th>Name</th><th>Location</th><th>CC</th><th>Priority</th><th>Active</th><th>Updated</th><th></th></tr>
+  </thead>
+  <tbody>
+    {% for s in servers %}
+    <tr>
+      <td>{{ s.id }}</td>
+      <td>{{ s.name }}</td>
+      <td>{{ s.location }}</td>
+      <td>{{ s.country_code }}</td>
+      <td>{{ s.priority }}</td>
+      <td>{% if s.is_active %}<span class="badge badge-green">Yes</span>{% else %}<span class="badge badge-red">No</span>{% endif %}</td>
+      <td>{{ s.updated_at.strftime('%Y-%m-%d %H:%M') }}</td>
+      <td><a href="/admin/servers/{{ s.id }}/edit" class="btn btn-primary btn-sm">Edit</a></td>
+    </tr>
+    {% else %}
+    <tr><td colspan="8" style="text-align:center;color:#999">No servers yet.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

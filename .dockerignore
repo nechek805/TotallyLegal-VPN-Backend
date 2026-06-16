@@ -1,0 +1,54 @@
+# ---- VCS ----
+.git
+.gitignore
+
+# ---- Python caches / build artifacts ----
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+build/
+dist/
+
+# ---- Virtual environments ----
+.venv/
+venv/
+env/
+ENV/
+
+# ---- Environment / secrets (provided via env_file / runtime, not baked into image) ----
+.env
+.env.*
+!.env.example
+
+# ---- Local databases ----
+*.db
+*.sqlite
+*.sqlite3
+
+# ---- Tests & dev tooling (not needed in the runtime image) ----
+tests/
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+.tox/
+pytest.ini
+
+# ---- Docker / compose ----
+Dockerfile
+.dockerignore
+docker-compose.yml
+
+# ---- Logs ----
+*.log
+
+# ---- IDE / editor / OS ----
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db

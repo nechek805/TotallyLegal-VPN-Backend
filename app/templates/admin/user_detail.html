@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %} — User {{ user.id }}{% endblock %}
+{% block content %}
+<div class="top-bar">
+  <h1>User #{{ user.id }} — {{ user.email }}</h1>
+  <a href="/admin/users" class="btn btn-primary btn-sm">← Back</a>
+</div>
+
+<div class="card">
+  <form method="post" action="/admin/users/{{ user.id }}">
+    <div class="checkbox-row">
+      <input type="checkbox" id="is_active" name="is_active" value="on" {% if user.is_active %}checked{% endif %}>
+      <label for="is_active" style="margin:0">Account active</label>
+    </div>
+    <div class="checkbox-row">
+      <input type="checkbox" id="can_use_vpn" name="can_use_vpn" value="on" {% if user.permission and user.permission.can_use_vpn %}checked{% endif %}>
+      <label for="can_use_vpn" style="margin:0">Can use VPN</label>
+    </div>
+
+    <label>Access expires at (leave empty = never)</label>
+    <input type="datetime-local" name="expires_at"
+      value="{{ user.permission.expires_at.strftime('%Y-%m-%dT%H:%M') if user.permission and user.permission.expires_at else '' }}">
+
+    <label>Allowed servers (leave all unchecked = all servers)</label>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:6px">
+      {% for s in servers %}
+      <label style="margin:0;display:flex;align-items:center;gap:4px;font-weight:normal">
+        <input type="checkbox" name="allowed_server_ids" value="{{ s.id }}"
+          {% if s.id in allowed_ids %}checked{% endif %}>
+        {{ s.name }} ({{ s.country_code }})
+      </label>
+      {% endfor %}
+    </div>
+
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">Save changes</button>
+    </div>
+  </form>
+</div>
+
+{% if user.devices %}
+<h2 style="margin-bottom:12px;font-size:16px">Devices</h2>
+<table>
+  <thead><tr><th>Device ID</th><th>Platform</th><th>App Version</th><th>Last Seen</th></tr></thead>
+  <tbody>
+    {% for d in user.devices %}
+    <tr>
+      <td>{{ d.device_id }}</td>
+      <td>{{ d.platform }}</td>
+      <td>{{ d.app_version }}</td>
+      <td>{{ d.last_seen_at.strftime('%Y-%m-%d %H:%M') }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}
