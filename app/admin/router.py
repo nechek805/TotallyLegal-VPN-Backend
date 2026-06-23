@@ -13,7 +13,7 @@ from app.db.base import get_db
 from app.models.user import User
 from app.models.user_permission import UserPermission
 from app.models.vpn_server import VpnServer
-from app.services.proxy_url import ProxyUrlError, parse_proxy_url
+from app.services.share_url import ShareUrlError, normalize_share_url
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 templates = Jinja2Templates(directory="app/templates/admin")
@@ -127,15 +127,20 @@ async def servers_list(
     return templates.TemplateResponse(request, "servers_list.html", {"request": request, "servers": servers, "session": session})
 
 
-def _resolve_config_json(server_url: str, config_json: str) -> str:
-    """Prefer a pasted vless/vmess/trojan/ss connection URL; fall back to hand-written JSON.
+def _resolve_server_fields(server_url: str, config_json: str) -> tuple[str, str | None]:
+    """Resolves the (config_json, share_url) to store for a server.
 
-    Raises ProxyUrlError or json.JSONDecodeError on bad input.
+    Primary path: the admin pastes an Xray share link → it is stored as the
+    share_url and clients import it natively (config_json stays an empty object).
+    Advanced path: the admin pastes a raw Xray config JSON → stored verbatim.
+
+    Raises ShareUrlError or json.JSONDecodeError on bad input.
     """
     if server_url.strip():
-        return json.dumps(parse_proxy_url(server_url))
+        return "{}", normalize_share_url(server_url)
+    config_json = config_json.strip() or "{}"
     json.loads(config_json)  # validate
-    return config_json
+    return config_json, None
 
 
 @router.get("/servers/new", response_class=HTMLResponse)
@@ -172,11 +177,11 @@ async def server_create(
         "config_json": config_json, "server_url": server_url,
     }
     try:
-        resolved_json = _resolve_config_json(server_url, config_json)
-    except ProxyUrlError as exc:
+        resolved_json, resolved_share_url = _resolve_server_fields(server_url, config_json)
+    except ShareUrlError as exc:
         return templates.TemplateResponse(request, "server_form.html", {
             "request": request, "values": values, "form_action": "/admin/servers/new",
-            "session": session, "error": f"Could not parse connection URL: {exc}",
+            "session": session, "error": f"Could not parse share link: {exc}",
         }, status_code=400)
     except json.JSONDecodeError:
         return templates.TemplateResponse(request, "server_form.html", {
@@ -186,7 +191,7 @@ async def server_create(
 
     s = VpnServer(name=name, location=location, country_code=country_code[:2].upper(),
                   priority=priority, is_active=is_active == "on", config_json=resolved_json,
-                  share_url=server_url.strip() or None)
+                  share_url=resolved_share_url)
     db.add(s)
     await db.commit()
     return RedirectResponse("/admin/servers", status_code=status.HTTP_303_SEE_OTHER)
@@ -206,7 +211,8 @@ async def server_edit(
     values = {
         "id": server.id, "name": server.name, "location": server.location,
         "country_code": server.country_code, "priority": server.priority,
-        "is_active": server.is_active, "config_json": server.config_json, "server_url": "",
+        "is_active": server.is_active, "config_json": server.config_json,
+        "server_url": server.share_url or "",
     }
     return templates.TemplateResponse(request, "server_form.html", {
         "request": request, "values": values, "form_action": f"/admin/servers/{server.id}/edit",
@@ -239,11 +245,11 @@ async def server_update(
         "config_json": config_json, "server_url": server_url,
     }
     try:
-        resolved_json = _resolve_config_json(server_url, config_json)
-    except ProxyUrlError as exc:
+        resolved_json, resolved_share_url = _resolve_server_fields(server_url, config_json)
+    except ShareUrlError as exc:
         return templates.TemplateResponse(request, "server_form.html", {
             "request": request, "values": values, "form_action": f"/admin/servers/{server_id}/edit",
-            "session": session, "error": f"Could not parse connection URL: {exc}",
+            "session": session, "error": f"Could not parse share link: {exc}",
         }, status_code=400)
     except json.JSONDecodeError:
         return templates.TemplateResponse(request, "server_form.html", {
@@ -257,10 +263,7 @@ async def server_update(
     server.priority = priority
     server.is_active = is_active == "on"
     server.config_json = resolved_json
-    # Only overwrite the stored share URL when the admin re-pastes one, so editing
-    # other fields doesn't wipe it (the edit form's URL box starts blank).
-    if server_url.strip():
-        server.share_url = server_url.strip()
+    server.share_url = resolved_share_url
     server.updated_at = datetime.now(timezone.utc)
     await db.commit()
     return RedirectResponse("/admin/servers", status_code=status.HTTP_303_SEE_OTHER)

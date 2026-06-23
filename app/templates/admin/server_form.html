@@ -27,11 +27,11 @@
       <label for="is_active" style="margin:0">Active</label>
     </div>
 
-    <label>Connection URL</label>
+    <label>Xray share link</label>
     <input type="text" name="server_url" value="{{ values.server_url }}" placeholder="vless://uuid@host:port?...#name" autocomplete="off">
-    <p class="hint">Paste a vless:// / vmess:// / trojan:// / ss:// link — it's converted to sing-box config automatically. Leave blank to edit the JSON below by hand.</p>
+    <p class="hint">Paste a vless:// / vmess:// / trojan:// / ss:// / socks:// link. It is stored as-is and imported directly by the Xray client. Leave blank to use the raw config below instead.</p>
 
-    <label>sing-box config JSON (advanced, used only if Connection URL is blank)</label>
+    <label>Raw Xray config JSON (advanced, used only if the share link is blank)</label>
     <textarea name="config_json">{{ values.config_json }}</textarea>
 
     <div class="form-actions">
