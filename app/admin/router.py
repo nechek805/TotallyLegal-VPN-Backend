@@ -23,7 +23,7 @@ templates = Jinja2Templates(directory="app/templates/admin")
 
 @router.get("/login", response_class=HTMLResponse)
 async def login_page(request: Request):
-    return templates.TemplateResponse("login.html", {"request": request, "error": None})
+    return templates.TemplateResponse(request, "login.html", {"request": request, "error": None})
 
 
 @router.post("/login")
@@ -35,7 +35,7 @@ async def login_submit(
     result = await db.execute(select(User).where(User.email == email, User.is_admin == True, User.is_active == True))
     user = result.scalar_one_or_none()
     if not user:
-        return templates.TemplateResponse("login.html", {"request": request, "error": "Not an admin or user not found"}, status_code=400)
+        return templates.TemplateResponse(request, "login.html", {"request": request, "error": "Not an admin or user not found"}, status_code=400)
     token = create_session(user.id, user.email)
     response = RedirectResponse("/admin/users", status_code=status.HTTP_303_SEE_OTHER)
     response.set_cookie("admin_session", token, httponly=True, samesite="lax", max_age=3600 * 8)
@@ -61,7 +61,7 @@ async def users_list(
 ):
     result = await db.execute(select(User).options(selectinload(User.permission)).order_by(User.id))
     users = result.scalars().all()
-    return templates.TemplateResponse("users_list.html", {"request": request, "users": users, "session": session})
+    return templates.TemplateResponse(request, "users_list.html", {"request": request, "users": users, "session": session})
 
 
 @router.get("/users/{user_id}", response_class=HTMLResponse)
@@ -78,7 +78,7 @@ async def user_detail(
     servers_result = await db.execute(select(VpnServer).order_by(VpnServer.priority))
     servers = servers_result.scalars().all()
     allowed_ids = json.loads(user.permission.allowed_server_ids) if user.permission and user.permission.allowed_server_ids else []
-    return templates.TemplateResponse("user_detail.html", {
+    return templates.TemplateResponse(request, "user_detail.html", {
         "request": request, "user": user, "session": session,
         "servers": servers, "allowed_ids": allowed_ids,
     })
@@ -124,7 +124,7 @@ async def servers_list(
 ):
     result = await db.execute(select(VpnServer).order_by(VpnServer.priority))
     servers = result.scalars().all()
-    return templates.TemplateResponse("servers_list.html", {"request": request, "servers": servers, "session": session})
+    return templates.TemplateResponse(request, "servers_list.html", {"request": request, "servers": servers, "session": session})
 
 
 def _resolve_config_json(server_url: str, config_json: str) -> str:
@@ -147,7 +147,7 @@ async def server_new(
         "id": None, "name": "", "location": "", "country_code": "",
         "priority": 10, "is_active": True, "config_json": "{}", "server_url": "",
     }
-    return templates.TemplateResponse("server_form.html", {
+    return templates.TemplateResponse(request, "server_form.html", {
         "request": request, "values": values, "form_action": "/admin/servers/new",
         "session": session, "error": None,
     })
@@ -174,18 +174,19 @@ async def server_create(
     try:
         resolved_json = _resolve_config_json(server_url, config_json)
     except ProxyUrlError as exc:
-        return templates.TemplateResponse("server_form.html", {
+        return templates.TemplateResponse(request, "server_form.html", {
             "request": request, "values": values, "form_action": "/admin/servers/new",
             "session": session, "error": f"Could not parse connection URL: {exc}",
         }, status_code=400)
     except json.JSONDecodeError:
-        return templates.TemplateResponse("server_form.html", {
+        return templates.TemplateResponse(request, "server_form.html", {
             "request": request, "values": values, "form_action": "/admin/servers/new",
             "session": session, "error": "Invalid JSON config",
         }, status_code=400)
 
     s = VpnServer(name=name, location=location, country_code=country_code[:2].upper(),
-                  priority=priority, is_active=is_active == "on", config_json=resolved_json)
+                  priority=priority, is_active=is_active == "on", config_json=resolved_json,
+                  share_url=server_url.strip() or None)
     db.add(s)
     await db.commit()
     return RedirectResponse("/admin/servers", status_code=status.HTTP_303_SEE_OTHER)
@@ -207,7 +208,7 @@ async def server_edit(
         "country_code": server.country_code, "priority": server.priority,
         "is_active": server.is_active, "config_json": server.config_json, "server_url": "",
     }
-    return templates.TemplateResponse("server_form.html", {
+    return templates.TemplateResponse(request, "server_form.html", {
         "request": request, "values": values, "form_action": f"/admin/servers/{server.id}/edit",
         "session": session, "error": None,
     })
@@ -240,12 +241,12 @@ async def server_update(
     try:
         resolved_json = _resolve_config_json(server_url, config_json)
     except ProxyUrlError as exc:
-        return templates.TemplateResponse("server_form.html", {
+        return templates.TemplateResponse(request, "server_form.html", {
             "request": request, "values": values, "form_action": f"/admin/servers/{server_id}/edit",
             "session": session, "error": f"Could not parse connection URL: {exc}",
         }, status_code=400)
     except json.JSONDecodeError:
-        return templates.TemplateResponse("server_form.html", {
+        return templates.TemplateResponse(request, "server_form.html", {
             "request": request, "values": values, "form_action": f"/admin/servers/{server_id}/edit",
             "session": session, "error": "Invalid JSON config",
         }, status_code=400)
@@ -256,6 +257,10 @@ async def server_update(
     server.priority = priority
     server.is_active = is_active == "on"
     server.config_json = resolved_json
+    # Only overwrite the stored share URL when the admin re-pastes one, so editing
+    # other fields doesn't wipe it (the edit form's URL box starts blank).
+    if server_url.strip():
+        server.share_url = server_url.strip()
     server.updated_at = datetime.now(timezone.utc)
     await db.commit()
     return RedirectResponse("/admin/servers", status_code=status.HTTP_303_SEE_OTHER)

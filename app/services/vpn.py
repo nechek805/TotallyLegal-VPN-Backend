@@ -71,6 +71,7 @@ async def get_configs(db: AsyncSession, user: User) -> VpnConfigsOut:
             country_code=s.country_code,
             priority=s.priority,
             config=json.loads(s.config_json),
+            share_url=s.share_url,
         )
         for s in servers
     ]

@@ -11,6 +11,8 @@ class VpnConfigItem(BaseModel):
     country_code: str
     priority: int
     config: Any
+    # Original share URL (vless://, …) for Xray clients to import natively.
+    share_url: str | None = None
 
     model_config = {"from_attributes": True}
 
