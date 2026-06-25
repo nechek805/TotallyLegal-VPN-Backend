@@ -185,6 +185,30 @@ async def main():
         r = await api.get("/api/vpn/configs", headers={"Authorization": "Bearer not-a-real-token"})
         check("6. Invalid token rejected (401)", r.status_code == 401, f"status={r.status_code}")
 
+    # App auto-update: admin sets a release, public endpoint serves it
+    async with AsyncClient(transport=transport, base_url="http://t") as adm:
+        await adm.post("/admin/login", data={"email": "admin@example.com"})
+        r = await adm.post("/admin/app-releases/android/edit", data={
+            "latest_version_code": "740", "latest_version_name": "2.2.6",
+            "min_supported_version_code": "736", "apk_url": "https://example.com/app.apk",
+            "sha256": "", "notes": "Bug fixes", "is_active": "on",
+        })
+        check("APP. Admin sets android app release", r.status_code in (303, 302), f"status={r.status_code}")
+
+    async with AsyncClient(transport=transport, base_url="http://t") as api:
+        # Public (no auth) endpoint returns the release info
+        r = await api.get("/api/app/version?platform=android")
+        body = r.json()
+        check("APP. /api/app/version is public and returns release",
+              r.status_code == 200
+              and body["latest_version_code"] == 740
+              and body["min_supported_version_code"] == 736
+              and body["apk_url"] == "https://example.com/app.apk",
+              f"status={r.status_code}")
+        # Unconfigured platform → 404 (client treats as 'no update info', proceeds)
+        r2 = await api.get("/api/app/version?platform=desktop")
+        check("APP. unconfigured platform returns 404", r2.status_code == 404, f"status={r2.status_code}")
+
     print("\n==== SUMMARY ====")
     passed = sum(1 for _, ok, _ in results if ok)
     print(f"{passed}/{len(results)} backend-observable checks passed")

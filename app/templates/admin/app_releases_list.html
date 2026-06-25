@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %} — App Updates{% endblock %}
+{% block content %}
+<div class="top-bar">
+  <h1>App Updates</h1>
+</div>
+<p class="hint" style="margin-bottom:16px">
+  Clients call <code>/api/app/version</code> on launch. A client whose version code is
+  below <strong>Min supported</strong> is force-updated (critical); below
+  <strong>Latest</strong> gets an optional update prompt.
+</p>
+<table>
+  <thead>
+    <tr><th>Platform</th><th>Latest</th><th>Min supported</th><th>APK URL</th><th>Active</th><th>Updated</th><th></th></tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+    <tr>
+      <td><strong>{{ row.platform }}</strong></td>
+      {% if row.release %}
+      <td>{{ row.release.latest_version_name }} ({{ row.release.latest_version_code }})</td>
+      <td>{{ row.release.min_supported_version_code }}</td>
+      <td style="max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ row.release.apk_url or '—' }}</td>
+      <td>{% if row.release.is_active %}<span class="badge badge-green">Yes</span>{% else %}<span class="badge badge-red">No</span>{% endif %}</td>
+      <td>{{ row.release.updated_at.strftime('%Y-%m-%d %H:%M') if row.release.updated_at else '—' }}</td>
+      {% else %}
+      <td colspan="5" style="color:#999">Not configured</td>
+      {% endif %}
+      <td><a href="/admin/app-releases/{{ row.platform }}/edit" class="btn btn-primary btn-sm">Edit</a></td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

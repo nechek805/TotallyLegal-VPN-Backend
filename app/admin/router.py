@@ -10,10 +10,13 @@ from sqlalchemy.orm import selectinload
 
 from app.admin.auth import create_session, delete_session, get_session, require_admin_session
 from app.db.base import get_db
+from app.models.app_release import AppRelease
 from app.models.user import User
 from app.models.user_permission import UserPermission
 from app.models.vpn_server import VpnServer
 from app.services.share_url import ShareUrlError, normalize_share_url
+
+APP_PLATFORMS = ["android", "desktop"]
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 templates = Jinja2Templates(directory="app/templates/admin")
@@ -282,3 +285,81 @@ async def server_delete(
     await db.delete(server)
     await db.commit()
     return RedirectResponse("/admin/servers", status_code=status.HTTP_303_SEE_OTHER)
+
+
+# ── App releases (auto-update) ──────────────────────────────────────────────────
+
+@router.get("/app-releases", response_class=HTMLResponse)
+async def app_releases_list(
+    request: Request,
+    session: dict = Depends(require_admin_session),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(select(AppRelease))
+    by_platform = {r.platform: r for r in result.scalars().all()}
+    rows = [{"platform": p, "release": by_platform.get(p)} for p in APP_PLATFORMS]
+    return templates.TemplateResponse(request, "app_releases_list.html", {
+        "request": request, "rows": rows, "session": session,
+    })
+
+
+@router.get("/app-releases/{platform}/edit", response_class=HTMLResponse)
+async def app_release_edit(
+    platform: str,
+    request: Request,
+    session: dict = Depends(require_admin_session),
+    db: AsyncSession = Depends(get_db),
+):
+    if platform not in APP_PLATFORMS:
+        return HTMLResponse("Unknown platform", status_code=404)
+    result = await db.execute(select(AppRelease).where(AppRelease.platform == platform))
+    release = result.scalar_one_or_none()
+    values = {
+        "platform": platform,
+        "latest_version_code": release.latest_version_code if release else 0,
+        "latest_version_name": release.latest_version_name if release else "",
+        "min_supported_version_code": release.min_supported_version_code if release else 0,
+        "apk_url": (release.apk_url if release else "") or "",
+        "sha256": (release.sha256 if release else "") or "",
+        "notes": release.notes if release else "",
+        "is_active": release.is_active if release else True,
+    }
+    return templates.TemplateResponse(request, "app_release_form.html", {
+        "request": request, "values": values, "session": session, "error": None,
+    })
+
+
+@router.post("/app-releases/{platform}/edit")
+async def app_release_update(
+    platform: str,
+    request: Request,
+    latest_version_code: int = Form(0),
+    latest_version_name: str = Form(""),
+    min_supported_version_code: int = Form(0),
+    apk_url: str = Form(default=""),
+    sha256: str = Form(default=""),
+    notes: str = Form(default=""),
+    is_active: str = Form(default="off"),
+    session: dict = Depends(require_admin_session),
+    db: AsyncSession = Depends(get_db),
+):
+    if platform not in APP_PLATFORMS:
+        return HTMLResponse("Unknown platform", status_code=404)
+
+    result = await db.execute(select(AppRelease).where(AppRelease.platform == platform))
+    release = result.scalar_one_or_none()
+    if release is None:
+        release = AppRelease(platform=platform)
+        db.add(release)
+
+    release.latest_version_code = latest_version_code
+    release.latest_version_name = latest_version_name.strip()
+    release.min_supported_version_code = min_supported_version_code
+    release.apk_url = apk_url.strip() or None
+    release.sha256 = sha256.strip() or None
+    release.notes = notes
+    release.is_active = is_active == "on"
+    release.updated_at = datetime.now(timezone.utc)
+
+    await db.commit()
+    return RedirectResponse("/admin/app-releases", status_code=status.HTTP_303_SEE_OTHER)

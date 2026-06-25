@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %} — Edit {{ values.platform }} release{% endblock %}
+{% block content %}
+<div class="top-bar">
+  <h1>App Release: {{ values.platform }}</h1>
+  <a href="/admin/app-releases" class="btn btn-primary btn-sm">← Back</a>
+</div>
+
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+
+<div class="card">
+  <form method="post" action="/admin/app-releases/{{ values.platform }}/edit">
+    <label>Latest version code (integer)</label>
+    <input type="number" name="latest_version_code" value="{{ values.latest_version_code }}" min="0" required>
+    <p class="hint">The newest build's versionCode. Clients below this see an optional update.</p>
+
+    <label>Latest version name</label>
+    <input type="text" name="latest_version_name" value="{{ values.latest_version_name }}" placeholder="2.2.6">
+
+    <label>Min supported version code (force update below this)</label>
+    <input type="number" name="min_supported_version_code" value="{{ values.min_supported_version_code }}" min="0" required>
+    <p class="hint">Clients with a versionCode below this are blocked until they update (critical).</p>
+
+    <label>APK download URL</label>
+    <input type="text" name="apk_url" value="{{ values.apk_url }}" placeholder="https://…/v2rayNG_universal.apk" autocomplete="off">
+    <p class="hint">Direct link to the (universal) APK. Must be signed with the same key as the installed app.</p>
+
+    <label>SHA-256 of the APK (optional)</label>
+    <input type="text" name="sha256" value="{{ values.sha256 }}" placeholder="optional integrity check" autocomplete="off">
+
+    <label>Release notes</label>
+    <textarea name="notes" style="min-height:80px">{{ values.notes }}</textarea>
+
+    <div class="checkbox-row">
+      <input type="checkbox" id="is_active" name="is_active" value="on" {% if values.is_active %}checked{% endif %}>
+      <label for="is_active" style="margin:0">Active (served to clients)</label>
+    </div>
+
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">Save</button>
+    </div>
+  </form>
+</div>
+{% endblock %}
